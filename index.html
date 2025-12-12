@@ -1,0 +1,305 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>FlashCare — First Aid Guide</title>
+  <meta name="description" content="FlashCare — quick, clear, offline-friendly first aid guide with multi-language support and emergency call." />
+  <style>
+    :root{
+      --bg:#f6f8fb; --card:#ffffff; --muted:#6b7280; --accent:#0b84ff; --danger:#e11d48;
+      --radius:12px; --pad:14px; --shadow: 0 6px 18px rgba(12,18,28,0.08);
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial;
+    }
+    *{box-sizing:border-box}
+    html,body{height:100%;margin:0;background:var(--bg);color:#0f172a}
+    .app{max-width:980px;margin:18px auto;padding:16px}
+    header{display:flex;align-items:center;gap:12px}
+    .logo{width:56px;height:56px;border-radius:12px;background:linear-gradient(135deg,#0b84ff33,#8b5cf6);display:flex;align-items:center;justify-content:center;font-weight:700;color:#fff}
+    h1{font-size:1.1rem;margin:0}
+    .meta{color:var(--muted);font-size:0.9rem}
+
+    .card{background:var(--card);border-radius:var(--radius);padding:14px;box-shadow:var(--shadow);margin-top:14px}
+    .grid{display:grid;grid-template-columns:1fr 320px;gap:14px}
+    @media (max-width:880px){.grid{grid-template-columns:1fr} .toc{order:2}}
+
+    /* Search area */
+    .controls{display:flex;gap:8px;flex-wrap:wrap}
+    .search{flex:1;min-width:160px}
+    input[type=search],select{width:100%;padding:10px;border-radius:10px;border:1px solid #e6e9ef;font-size:0.95rem}
+    button{background:var(--accent);color:#fff;border:none;padding:10px 12px;border-radius:10px;font-weight:600;cursor:pointer}
+    button.ghost{background:transparent;color:var(--accent);border:1px solid #dbeafe}
+    button.danger{background:var(--danger)}
+
+    /* TOC */
+    .toc{position:sticky;top:18px;height:fit-content}
+    .toc h3{margin:0 0 8px 0}
+    .list{display:flex;flex-direction:column;gap:8px}
+    .list button{background:#f8fafc;color:#0f172a;border-radius:10px;text-align:left;padding:10px;border:1px solid #eef2ff}
+
+    /* Content */
+    .guide{display:block}
+    .guide h2{margin-top:0}
+    .step{margin:10px 0;padding:10px;border-radius:10px;border:1px dashed #eef2ff;background:#fcfeff}
+    .step p{margin:6px 0;color:var(--muted)}
+
+    .actions{display:flex;gap:8px;margin-top:10px}
+    .small{font-size:0.85rem;padding:8px 10px}
+
+    footer{margin-top:16px;color:var(--muted);font-size:0.86rem;text-align:center}
+
+    /* Scanner modal */
+    .modal{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(6,8,15,0.5);z-index:60;}
+    .modal .panel{width:95%;max-width:420px;background:#fff;padding:12px;border-radius:12px}
+    video{width:100%;border-radius:8px;background:#000}
+
+    /* Responsive tweaks */
+    @media (max-width:480px){.logo{width:48px;height:48px} h1{font-size:1rem}}
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header>
+      <div class="logo">FC</div>
+      <div>
+        <h1>FlashCare — First Aid Guide</h1>
+        <div class="meta">Quick steps for bleeding, burns, choking, fractures, poisoning — offline & multi-language</div>
+      </div>
+    </header>
+
+    <div class="grid">
+      <main>
+        <section class="card">
+          <div class="controls">
+            <div class="search">
+              <input id="searchInput" type="search" placeholder="Search symptoms, e.g. choking, burn" />
+            </div>
+            <select id="langSelect" aria-label="Language selector">
+              <option value="en">English</option>
+              <option value="hi">हिन्दी (Hindi)</option>
+              <option value="te">తెలుగు (Telugu)</option>
+            </select>
+            <button id="scanBtn" class="small">Scanner</button>
+            <button id="shareBtn" class="small">Share</button>
+            <button id="callBtn" class="small danger">Emergency Call</button>
+          </div>
+        </section>
+
+        <section id="content" class="card guide" aria-live="polite">
+          <h2 id="title">Select a symptom</h2>
+          <div id="guideBody">
+            <p class="muted">Choose a topic from the list or search above. The guide works offline and supports English, Hindi & Telugu.</p>
+          </div>
+
+          <div class="actions">
+            <button id="copyBtn" class="ghost small">Copy Steps</button>
+            <button id="printBtn" class="small ghost">Print</button>
+          </div>
+        </section>
+      </main>
+
+      <aside class="toc card">
+        <h3>Symptoms</h3>
+        <div class="list" id="tocList">
+          <!-- populated by JS -->
+        </div>
+        <hr style="margin:10px 0;border:none;border-top:1px solid #f1f5f9">
+        <div style="font-size:0.9rem;color:var(--muted)">Scanner can read QR/text codes (when supported). Share uses device share if available.</div>
+      </aside>
+    </div>
+
+    <footer class="meta">Built for quick reference. Not a substitute for professional medical care.</footer>
+  </div>
+
+  <!-- Scanner Modal -->
+  <div id="scannerModal" class="modal" style="display:none">
+    <div class="panel">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+        <strong>Scanner</strong>
+        <div>
+          <button id="stopScan" class="small ghost">Close</button>
+        </div>
+      </div>
+      <video id="cam" autoplay playsinline></video>
+      <div style="margin-top:8px;font-size:0.9rem;color:var(--muted)">Point camera at a QR code or short text label. If your browser doesn't support scanning, type the code below.</div>
+      <div style="display:flex;gap:8px;margin-top:8px">
+        <input id="manualScan" placeholder="type scanned text (e.g. burn)" />
+        <button id="manualApply" class="small">Apply</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // Simple data model with translations
+    const DATA = {
+      "bleeding":{
+        en:{title:"Bleeding — First Aid", steps:["Stay calm. Wear gloves if available.","Apply direct pressure to the wound with a clean cloth.","If blood soaks through, don’t remove — add more layers and keep pressure.","Elevate the injured area if possible.","If bleeding is severe or doesn't stop after 10 minutes of pressure, call emergency services."]},
+        hi:{title:"खून बहना — प्राथमिक उपचार", steps:["शांत रहें। यदि संभव हो तो दस्ताने पहनें।","एक साफ कपड़े से सीधे दबाव डालें।","यदि कपड़ा भीग जाए तो हटाएँ नहीं — और परतें जोड़ें और दबाव बनाए रखें।","संभाव हो तो घायल अंग को ऊपर उठाएँ।","यदि रक्तस्राव तेज है या 10 मिनट के दबाव के बाद भी बंद नहीं होता, तो आपातकालीन सेवा को कॉल करें।"]},
+        te:{title:"రక్తస్రావం — ప్రథమ చికిత్స", steps:["శాంతంగా ఉండండి. అందుబాటులో ఉంటే గ్లోవ్స్ ఉపయోగించండి.","శుభ్రమైన గుడ్డతో నేరుగా ఒత్తిడు పెట్టండి.","కప్పు తడి అయితే తీసేయద్దు — మరిన్ని పొరలు జోడించి ఒత్తిడిని కొనసాగించండి.","సాధ్యమైతే గాయమైన భాగాన్ని పైకి ఎత్తండి.","10 నిమిషాల ఒత్తిడినీ అనంతరం రక్తస్రావం ఆగకపోతే అత్యవసర సేవలకు позвоните. (call emergency)"]}
+      },
+
+      "burns":{
+        en:{title:"Burns — First Aid", steps:["Cool the burn under running cool (not icy) water for 10–20 minutes.","Remove rings/jewelry from the area before swelling begins.","Cover with a sterile, non-fluffy dressing.","Do not apply oils, butter, or ice directly.","For large or deep burns, or burns on face/joints/genitals, seek emergency care."]},
+        hi:{title:"जलना — प्राथमिक उपचार", steps:["ठंडा (बर्फ नहीं) पानी 10–20 मिनट तक बहाएं।","सूजन शुरू होने से पहले अंगूठियां/गहने हटा दें।","एक बाँझ, साफ़ ड्रेसिंग से ढकें।","तेल, मक्खन या बर्फ सीधे न लगाएं।","बड़े/गहरे जलन या चेहरे/जोड़ों/जननांगों पर हो तो आपातकालीन देखभाल लें।"]},
+        te:{title:"కరిగిపోకు — ప్రథమ చికిత్స", steps:["10–20 నిమిషాల పాటు చల్లని (ఐస్ కాదు) నీటితో కింద శుకారు.","ఉబ్బరం మొదలయ్యే ముందు ఉంగరాలు/ఆభరణాలు తీసివేయండి.","స్టెరైల్ డ్రెస్‌తో కప్పండి.","నూనె, వెన్న లేదా ఐస్‌ను నేరుగా వేయకండి.","పెద్ద లేదా లోతైన కరిమి ఉంటే, ముఖం/జాయింట్లు/జన్యాంగాలపై ఉంటే అత్యవసర చికిత్స పొందండి."]}
+      },
+
+      "choking":{
+        en:{title:"Choking — First Aid", steps:["If the person can cough or speak, encourage them to cough.","If they can't breathe, give 5 back blows between the shoulder blades.","If still obstructed, perform abdominal thrusts (Heimlich) on adults and children — per local guidelines.","Call emergency services if obstruction persists or person loses consciousness."]},
+        hi:{title:"घुटन — प्राथमिक उपचार", steps:["यदि व्यक्ति खाँस या बोल सकता है तो उसे खाँसने के लिए प्रोत्साहित करें।","यदि वह सांस नहीं ले पा रहा, तो कंधों के बीच 5 पीठ पर थप्पड़ दें।","यदि फिर भी अटक गया है, तो वयस्कों/बच्चों पर पेट में थ्रस्ट (Heimlich) दें — स्थानीय दिशानिर्देशों के अनुसार।","यदि रुकावट बनी रहे या व्यक्ति बेहोश हो जाए तो आपातकालीन सेवाओं को कॉल करें।"]},
+        te:{title:"గల్లికపోవడం — ప్రథమ చికిత్స", steps:["వ్యక్తి తుక్కు లేదా మాట్లాడగలిగితే, తుక్కు చేయమని ప్రోత్సహించండి.","అవకాశం లేనప్పుడు, మంచం మద్య భాగానికి 5 వెనుకపట్టు బ్లావ్స్ ఇవ్వండి.","ఇంకా ఆపివుంటే, పెద్దల/బাচులపై అబ్డోమినల్ థ్రస్ట్స్ (హెయిమ్లిక్) నిర్వహించండి.","రోగి చెయ్యి కోల్పోతే లేదా ఆపిపోతే అత్యవసర సేవలను పిలవండి."]}
+      },
+
+      "fracture":{
+        en:{title:"Fracture — First Aid", steps:["Keep the person still and calm. Avoid moving the injured limb.","Immobilize the area with a splint or soft padding.","Apply cold packs to reduce swelling (wrap cloth between skin and pack).","Seek medical care — fractures often need professional treatment."]},
+        hi:{title:"फ्रैक्चर — प्राथमिक उपचार", steps:["व्यक्ति को स्थिर और शांत रखें। घायल अंग को हिलाएँ नहीं।","स्प्लिंट या मुलायम पैडिंग से इलाका स्थिर करें।","सूजन कम करने के लिए ठंडे पैक लगाएँ (त्वचा और पैक के बीच कपड़ा रखें)।","चिकित्सकीय सहायता लें — फ्रैक्चर को अक्सर पेशेवर देखभाल की आवश्यकता होती है।"]},
+        te:{title:"ఎముకాపగటి — ప్రథమ చికిత్స", steps:["వ్యక్తిని కుదరకుండా, శాంతంగా ఉంచండి. గాయమైన అవయవాన్ని కదలించవద్దు.","స్ప్లింట్ లేదా మృదువైన ప్యాడ్‌తో ఆ స్థలాన్ని ఇమోబిలైజ్ చేయండి.","వెబ్బిన తగ్గించేందుకు చల్లని ప్యాక్‌లను ఉపయోగించండి (చర్మం మరియు ప్యాక్ మధ్య తుడిచే గుడ్డ పెట్టండి).","వైద్య సహాయం తీసుకోండి — ఎముకికొలతలు ప్రొఫెషనల్ చికిత్స అవసరం." ]}
+      },
+
+      "poisoning":{
+        en:{title:"Poisoning — First Aid", steps:["Move the person away from the source if safe to do so.","Check responsiveness, call emergency services and local poison control if available.","Do not induce vomiting unless instructed by a medical professional.","If chemical on skin, remove contaminated clothing and rinse with water for 15 minutes."]},
+        hi:{title:"ज़हरीला पदार्थ — प्राथमिक उपचार", steps:["स्रोत से व्यक्ति को सुरक्षित रूप से दूर ले जाएँ अगर संभव हो।","प्रतिक्रिया की जाँच करें, आपातकालीन सेवाओं और स्थानीय ज़हर नियंत्रण को कॉल करें।","यदि चिकित्सा पेशेवर ने निर्देश न दिया हो तो उल्टी कराना न करें।","यदि त्वचा पर रासायनिक पदार्थ हो, तो दूषित कपड़े हटाकर 15 मिनट तक पानी से धोएँ।"]},
+        te:{title:"విషపరచpayload — ప్రథమ చికిత్స", steps:["సాధ్యమైతే వ్యక్తిని మూలం నుండి దూరంగా తీసుకురావండి.","ప్రతిస్పందనను తనిఖీ చేయండి, అత్యవసర సేవలు మరియు స్థానిక విష నియంత్రణ కేంద్రాన్ని పిలవండి.","వైద్యుడు సూచించే వరకు వాంతులను చేయవద్దు.","చర్మంపై రసాయనం ఉంటే వస్త్రాలు తీసి 15 నిమిషాలు నీటితో కడగండి."]}
+      }
+    };
+
+    // Build TOC
+    const tocList = document.getElementById('tocList');
+    const keys = Object.keys(DATA);
+    keys.forEach(k=>{
+      const btn = document.createElement('button');
+      btn.textContent = k.charAt(0).toUpperCase()+k.slice(1);
+      btn.addEventListener('click',()=>showGuide(k));
+      tocList.appendChild(btn);
+    });
+
+    const langSelect = document.getElementById('langSelect');
+    const searchInput = document.getElementById('searchInput');
+    const titleEl = document.getElementById('title');
+    const guideBody = document.getElementById('guideBody');
+
+    function showGuide(key){
+      const lang = langSelect.value || 'en';
+      const item = DATA[key];
+      if(!item){ titleEl.textContent='Not found'; guideBody.innerHTML=''; return }
+      const content = item[lang] || item['en'];
+      titleEl.textContent = content.title;
+      const html = content.steps.map((s,i)=>`<div class=\"step\"><strong>Step ${i+1}:</strong><p>${s}</p></div>`).join('');
+      guideBody.innerHTML = html;
+    }
+
+    // Search handler (simple)
+    function handleSearch(){
+      const q = searchInput.value.trim().toLowerCase();
+      if(!q) { titleEl.textContent='Select a symptom'; guideBody.innerHTML='<p class="muted">Choose a topic from the list or search above.</p>'; return }
+      // check keys & translations
+      let found=null;
+      for(const k of keys){
+        if(k.includes(q)) { found=k; break }
+        const en = DATA[k].en.title.toLowerCase();
+        if(en.includes(q)) { found=k; break }
+      }
+      if(found) showGuide(found);
+      else { titleEl.textContent='No match'; guideBody.innerHTML=`<p class=\"muted\">No guide found for "${q}". Try a different term.</p>` }
+    }
+
+    searchInput.addEventListener('keydown',e=>{ if(e.key==='Enter') handleSearch() });
+
+    // Share
+    document.getElementById('shareBtn').addEventListener('click',async ()=>{
+      const text = titleEl.textContent + '\n' + Array.from(document.querySelectorAll('.step')).map(s=>s.innerText).join('\n');
+      if(navigator.share){
+        try{ await navigator.share({title:'FlashCare: '+titleEl.textContent, text}) }catch(e){ alert('Share canceled') }
+      } else {
+        // fallback: copy to clipboard
+        try{ await navigator.clipboard.writeText(text); alert('Guide copied to clipboard') }catch(e){ prompt('Copy this text', text) }
+      }
+    });
+
+    // Copy & Print
+    document.getElementById('copyBtn').addEventListener('click',async ()=>{
+      const text = titleEl.textContent + '\n' + Array.from(document.querySelectorAll('.step')).map(s=>s.innerText).join('\n');
+      try{ await navigator.clipboard.writeText(text); alert('Copied') }catch(e){ prompt('Copy text', text) }
+    });
+    document.getElementById('printBtn').addEventListener('click',()=>window.print());
+
+    // Emergency call button
+    document.getElementById('callBtn').addEventListener('click',()=>{
+      // default emergency number - user can replace with local number
+      const defaultNumber = '112';
+      const r = confirm('Call emergency number? (Will open phone dialer)');
+      if(r) window.location.href = 'tel:'+defaultNumber;
+    });
+
+    // Language change - re-render if a guide is shown
+    langSelect.addEventListener('change',()=>{
+      // re-run search or re-show current title
+      const cur = titleEl.textContent.toLowerCase();
+      // try to find which key corresponds
+      for(const k of keys){
+        const en = DATA[k].en.title.toLowerCase();
+        if(en.includes(cur) || k===cur) { showGuide(k); return }
+      }
+      handleSearch();
+    });
+
+    // Simple scanner using BarcodeDetector if available
+    const scannerModal = document.getElementById('scannerModal');
+    const cam = document.getElementById('cam');
+    let stream = null; let detector = null; let scanInterval = null;
+    document.getElementById('scanBtn').addEventListener('click', async ()=>{
+      scannerModal.style.display='flex';
+      try{
+        stream = await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'}});
+        cam.srcObject = stream;
+        cam.play();
+        if('BarcodeDetector' in window){
+          detector = new BarcodeDetector({formats:['qr_code','ean_13','code_128']});
+          scanInterval = setInterval(async ()=>{
+            try{
+              const barcodes = await detector.detect(cam);
+              if(barcodes && barcodes.length){
+                const raw = barcodes[0].rawValue || barcodes[0].rawData || barcodes[0].format;
+                applyScanned(raw);
+              }
+            }catch(e){ /* ignore */ }
+          },700);
+        } else {
+          // Fallback: try to capture a frame and run simple OCR-ish search? (not reliable)
+        }
+      }catch(e){
+        alert('Camera access denied or not available on this device. You can type the code manually.');
+      }
+    });
+
+    document.getElementById('stopScan').addEventListener('click',stopScanner);
+    document.getElementById('manualApply').addEventListener('click',()=>{
+      const v = document.getElementById('manualScan').value.trim(); if(!v) return; applyScanned(v);
+    });
+
+    function applyScanned(raw){
+      stopScanner();
+      // normalize
+      const q = raw.toLowerCase();
+      // check keywords
+      for(const k of keys){ if(k.includes(q) || k===q || DATA[k].en.title.toLowerCase().includes(q)) { showGuide(k); return } }
+      // otherwise put into search
+      searchInput.value = raw; handleSearch();
+    }
+
+    function stopScanner(){
+      scannerModal.style.display='none';
+      if(scanInterval) clearInterval(scanInterval);
+      if(stream){ stream.getTracks().forEach(t=>t.stop()); stream=null }
+    }
+
+    // Simple service worker registration for offline caching (optional)
+    if('serviceWorker' in navigator){
+      try{ navigator.serviceWorker.register('sw.js').catch(()=>{}); }catch(e){}
+    }
+	
+    showGuide('bleeding');
+  </script>
+</body>
+</html>
+
